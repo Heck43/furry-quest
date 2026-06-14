@@ -87,15 +87,75 @@ function spawnProjectile(state, target) {
   })
 }
 
-// создать всплывающий номер урона~~
-function spawnDamageNumber(state, x, y, amount) {
+// произвести атаку в сторону цели~~
+function spawnAttack(state, target) {
+  const { player } = state
+  const projType = player.character.projectileType
+
+  if (projType === 'slash') {
+    // оййй ближний бой волка! делаем мощный взмах мечом по области~~ мррр
+    const dx = target.x - player.x
+    const dy = target.y - player.y
+    const len = Math.sqrt(dx * dx + dy * dy) || 1
+
+    const meleeRange = 90 // радиус поражения волка~~
+    for (const m of state.monsters) {
+      const d = dist(player.x, player.y, m.x, m.y)
+      if (d <= meleeRange) {
+        const rawDmg = player.atk
+        const finalDmg = Math.max(1, rawDmg - Math.floor(m.maxHp * 0.05))
+        m.hp -= finalDmg
+        m.flashTime = 0.15
+        spawnDamageNumber(state, m.x, m.y - m.size * 0.5, finalDmg)
+      }
+    }
+
+    // визуальный эффект взмаха меча ⚔️
+    state.projectiles.push({
+      id: genId(),
+      x: player.x + (dx / len) * 20,
+      y: player.y + (dy / len) * 20,
+      dx: dx / len,
+      dy: dy / len,
+      speed: 0, // неподвижный взмах
+      damage: 0,
+      pierce: 999,
+      pierceLeft: 999,
+      hit: new Set(),
+      type: 'slash',
+      color: '#FFF8F0',
+      size: 55, // большой размер
+      lifetime: 0.22, // быстро исчезает
+    })
+  } else {
+    // обычный дальний бой~~
+    spawnProjectile(state, target)
+  }
+}
+
+// создать всплывающий номер урона или текст~~
+function spawnDamageNumber(state, x, y, amount, color = '#FF6666') {
   state.damageNumbers.push({
     id: genId(),
     x,
     y,
     amount,
+    color,
     lifetime: 1.0,
     vy: -60,
+  })
+}
+
+// всплывающий текст для баффов или сундуков~~
+function spawnFloatingText(state, x, y, text, color = '#FFD700') {
+  state.damageNumbers.push({
+    id: genId(),
+    x,
+    y,
+    amount: text,
+    color,
+    lifetime: 1.2,
+    vy: -50,
   })
 }
 
@@ -143,15 +203,23 @@ export function updateGame(state, delta, inputDx, inputDy, screenW, screenH) {
     if (m.flashTime > 0) m.flashTime -= dt
   }
 
-  // 5. автоатака~~
+  // 5. кулдаун и автоатака~~
+  if (player.atkCooldownTimer > 0) {
+    player.atkCooldownTimer -= dt * 1000
+  }
+
   if (
     state.monsters.length > 0 &&
-    wave.timer - player.lastAtkTime > player.atkCooldown
+    (!player.atkCooldownTimer || player.atkCooldownTimer <= 0)
   ) {
     const target = nearestMonster(state)
     if (target) {
-      spawnProjectile(state, target)
-      player.lastAtkTime = wave.timer
+      const d = dist(player.x, player.y, target.x, target.y)
+      const maxRange = player.character.projectileType === 'slash' ? 120 : 9999
+      if (d <= maxRange) {
+        spawnAttack(state, target)
+        player.atkCooldownTimer = player.atkCooldown
+      }
     }
   }
 
@@ -225,6 +293,41 @@ export function updateGame(state, delta, inputDx, inputDy, screenW, screenH) {
     return true
   })
 
+  // 12.5. сбор сундучков~~
+  if (state.chests) {
+    state.chests = state.chests.filter(chest => {
+      const d = dist(chest.x, chest.y, player.x, player.y)
+      if (d < 35) { // игрок наступил на сундучок~~ мррр
+        // 75% взрыв монеток, 25% бафф характеристик~~
+        if (Math.random() < 0.75) {
+          const coinCount = Math.floor(Math.random() * 4) + 4 // 4-7 монет~~
+          for (let i = 0; i < coinCount; i++) {
+            state.coins.push({
+              id: genId(),
+              x: chest.x + (Math.random() - 0.5) * 40,
+              y: chest.y + (Math.random() - 0.5) * 40,
+              value: Math.floor(Math.random() * 3) + 3,
+            })
+          }
+          spawnFloatingText(state, chest.x, chest.y, '🎁 +Монетки!', '#D4A843')
+        } else {
+          // случайный бафф характеристик~~
+          const buffs = [
+            { name: '⚔️ Атака +2', run: () => { player.atk += 2 } },
+            { name: '🛡️ Защита +1', run: () => { player.def += 1 } },
+            { name: '❤️ ОЗ +20', run: () => { player.hp = Math.min(player.hp + 20, player.maxHp) } },
+            { name: '👣 Скорость +8', run: () => { player.spd += 8 } },
+          ]
+          const buff = buffs[Math.floor(Math.random() * buffs.length)]
+          buff.run()
+          spawnFloatingText(state, chest.x, chest.y, buff.name, '#8BC4A0')
+        }
+        return false
+      }
+      return true
+    })
+  }
+
   // 13. level up~~
   if (player.xp >= player.xpToNext) {
     player.xp -= player.xpToNext
@@ -266,11 +369,27 @@ export function startNextWave(state) {
     number: nextNum,
     timer: 0,
     lastSpawnTime: -3000,
-    spawnInterval: Math.max(1000, 2500 - nextNum * 80),
+    spawnInterval: Math.max(600, 2500 - nextNum * 120),
     totalToSpawn: size,
     spawned: 0,
     complete: false,
   }
+
+  // оййй спавним сундучки в случайных местах вокруг игрока~~ мяу
+  if (!state.chests) state.chests = []
+  const chestCount = Math.random() < 0.5 ? 1 : 2
+  for (let i = 0; i < chestCount; i++) {
+    const angle = Math.random() * Math.PI * 2
+    const distVal = 250 + Math.random() * 250
+    state.chests.push({
+      id: genId(),
+      x: state.player.x + Math.cos(angle) * distVal,
+      y: state.player.y + Math.sin(angle) * distVal,
+      emoji: '🎁',
+      size: 32,
+    })
+  }
+
   state.phase = 'game'
 }
 

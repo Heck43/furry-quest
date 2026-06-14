@@ -69,5 +69,6 @@ export function getMonstersForWave(wave) {
 
 // сколько монстриков на волне~~
 export function getWaveSize(wave) {
-  return Math.min(4 + wave * 2, 20)
+  // ууууу сколько монстриков! теперь их будет целая орда, спасите мои ушки~~ >w<
+  return Math.min(6 + wave * 6, 120)
 }

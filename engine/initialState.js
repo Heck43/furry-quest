@@ -27,6 +27,7 @@ export function createInitialState(character) {
       atk: character.stats.atk,
       def: character.stats.def,
       atkCooldown: character.stats.atkCooldown,
+      atkCooldownTimer: 0, // няняня таймер для автоатаки~~ мррр
       pierce: character.stats.pierce,
       lastAtkTime: -9999,
       character: {
@@ -41,6 +42,7 @@ export function createInitialState(character) {
     monsters: [],
     projectiles: [],
     coins: [],
+    chests: [], // оййй тут будут лежать сундучки с сокровищами~~ ня~~
     damageNumbers: [], // всплывающий урон
 
     // волны~~

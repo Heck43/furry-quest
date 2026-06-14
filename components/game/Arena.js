@@ -103,17 +103,33 @@ export function Arena({ state, screenW, screenH }) {
         </Text>
       ))}
 
+      {/* сундуки~~ няняня сундучки с сокровищами! */}
+      {state.chests && state.chests.map(chest => (
+        <Text
+          key={chest.id}
+          style={{
+            position: 'absolute',
+            left: sx(chest.x) - 16,
+            top: sy(chest.y) - 16,
+            fontSize: 28,
+          }}
+        >
+          {chest.emoji}
+        </Text>
+      ))}
+
       {/* снаряды */}
       {projectiles.map(p => {
-        const emojiMap = { arrow: '➡️', slash: '💥', magic: '🔮' }
+        const emojiMap = { arrow: '➡️', slash: '⚔️', magic: '🔮' }
+        const pSize = p.size || 16
         return (
           <Text
             key={p.id}
             style={{
               position: 'absolute',
-              left: sx(p.x) - 8,
-              top: sy(p.y) - 8,
-              fontSize: 16,
+              left: sx(p.x) - pSize / 2,
+              top: sy(p.y) - pSize / 2,
+              fontSize: pSize,
               transform: [{ rotate: `${Math.atan2(p.dy, p.dx) * (180 / Math.PI)}deg` }],
             }}
           >
@@ -167,26 +183,29 @@ export function Arena({ state, screenW, screenH }) {
         <Text style={{ fontSize: 34 }}>{player.character.emoji}</Text>
       </View>
 
-      {/* числа урона */}
-      {damageNumbers.map(dn => (
-        <Text
-          key={dn.id}
-          style={{
-            position: 'absolute',
-            left: sx(dn.x) - 15,
-            top: sy(dn.y),
-            fontSize: 13,
-            fontWeight: '800',
-            color: '#FF6666',
-            opacity: dn.lifetime,
-            textShadowColor: '#000',
-            textShadowOffset: { width: 1, height: 1 },
-            textShadowRadius: 2,
-          }}
-        >
-          -{dn.amount}
-        </Text>
-      ))}
+      {/* числа урона и всплывающие сообщения баффов~~ */}
+      {damageNumbers.map(dn => {
+        const isString = typeof dn.amount === 'string'
+        return (
+          <Text
+            key={dn.id}
+            style={{
+              position: 'absolute',
+              left: sx(dn.x) - (isString ? 40 : 15),
+              top: sy(dn.y),
+              fontSize: isString ? 14 : 13,
+              fontWeight: '800',
+              color: dn.color || '#FF6666',
+              opacity: dn.lifetime,
+              textShadowColor: '#000',
+              textShadowOffset: { width: 1, height: 1 },
+              textShadowRadius: 2,
+            }}
+          >
+            {isString ? dn.amount : `-${dn.amount}`}
+          </Text>
+        )
+      })}
     </View>
   )
 }
